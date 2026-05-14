@@ -16,6 +16,10 @@ export const login = createAsyncThunk(
   async (credentials: LoginCredentials, { rejectWithValue }) => {
     try {
       const response = await authApi.login(credentials);
+      // Store token in localStorage for cross-domain requests (Vercel)
+      if (response.token) {
+        localStorage.setItem('auth_token', response.token);
+      }
       return response.data;
     } catch (error: any) {
       return rejectWithValue(
@@ -35,6 +39,9 @@ export const logout = createAsyncThunk(
       return rejectWithValue(
         error.response?.data?.message || 'Logout failed'
       );
+    } finally {
+      // Always clear token from localStorage on logout
+      localStorage.removeItem('auth_token');
     }
   }
 );
@@ -43,10 +50,16 @@ export const logout = createAsyncThunk(
 export const getMe = createAsyncThunk(
   'auth/getMe',
   async (_, { rejectWithValue }) => {
+    // If there's no token at all, skip the API call entirely
+    const token = localStorage.getItem('auth_token');
+    if (!token) {
+      return rejectWithValue('No token');
+    }
     try {
       const response = await authApi.getMe();
       return response.data;
     } catch (error: any) {
+      localStorage.removeItem('auth_token');
       return rejectWithValue(
         error.response?.data?.message || 'Not authenticated'
       );

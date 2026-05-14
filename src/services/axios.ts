@@ -3,7 +3,8 @@ import toast from 'react-hot-toast';
 
 /**
  * Pre-configured Axios instance for API requests.
- * Automatically sends cookies and handles auth errors globally.
+ * Uses Authorization header with Bearer token for cross-domain Vercel deployments.
+ * Falls back to cookies on localhost.
  */
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -13,6 +14,15 @@ const api = axios.create({
   },
 });
 
+// Request interceptor: attach Bearer token from localStorage if available
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('auth_token');
+  if (token) {
+    config.headers['Authorization'] = `Bearer ${token}`;
+  }
+  return config;
+});
+
 // Response interceptor for global error handling
 api.interceptors.response.use(
   (response) => response,
@@ -20,10 +30,11 @@ api.interceptors.response.use(
     const message = error.response?.data?.message || 'Something went wrong';
 
     if (error.response?.status === 401) {
+      // Clear stored token on auth failure
+      localStorage.removeItem('auth_token');
       // Don't toast on /me endpoint (initial auth check)
       if (!error.config.url?.includes('/auth/me')) {
         toast.error('Session expired. Please login again.');
-        // Redirect to login if not already there
         if (window.location.pathname !== '/login') {
           window.location.href = '/login';
         }
